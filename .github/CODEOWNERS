@@ -1,0 +1,26 @@
+# .github/CODEOWNERS
+
+# Global owners — required reviewers for all files
+*                           @{org}/{team}-maintainers
+
+# Application source code
+src/                        @{org}/{team}-developers
+
+# Test suite — co-owned by developers and QA
+tests/                      @{org}/{team}-developers @{org}/qa-engineers
+
+# CI/CD and infrastructure-as-code workflows
+.github/workflows/          @{org}/platform-engineering
+Dockerfile                  @{org}/platform-engineering
+docker-compose.yml          @{org}/platform-engineering
+
+# Security policy — security team must review all changes
+SECURITY.md                 @{org}/security-team
+.github/workflows/codeql-analysis.yml  @{org}/security-team
+
+# Documentation
+docs/                       @{org}/{team}-maintainers
+
+# Dependency manifests — security must review supply chain changes
+package.json                @{org}/{team}-developers @{org}/security-team
+package-lock.json           @{org}/{team}-developers @{org}/security-team

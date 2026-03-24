@@ -1,0 +1,63 @@
+name: Deploy to Production
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+  deployments: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Login to container registry
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Promote image from staging
+        run: |
+          aws ecr batch-get-image \
+            --repository-name ${{ github.event.repository.name }} \
+            --image-ids imageTag=staging-${{ github.sha }} \
+            --query 'images[].imageManifest' --output text \
+          | aws ecr put-image \
+            --repository-name ${{ github.event.repository.name }} \
+            --image-tag ${{ github.ref_name }}
+
+      - name: Deploy to EKS
+        run: |
+          helm upgrade --install ${{ github.event.repository.name }} ./chart \
+            --set image.tag=${{ github.ref_name }} \
+            --namespace production --wait --timeout 10m
+
+      - name: Post-deploy health check
+        run: |
+          echo "Running production health checks..."
+          # Replace with actual health check
+          # curl --fail --retry 5 --retry-delay 10 https://api.{domain}/health
+
+  rollback:
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: failure()
+    environment: production
+    steps:
+      - name: Rollback to previous release
+        run: |
+          helm rollback ${{ github.event.repository.name }} 0 \
+            --namespace production --wait
+      - name: Notify rollback
+        run: |
+          echo "Production deployment failed — rolled back to previous release."
+          # Replace with Slack/Teams webhook notification

@@ -1,0 +1,49 @@
+name: Deploy to Staging
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+  deployments: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure cloud credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Login to container registry
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Docker image
+        run: |
+          docker build -t ${{ secrets.REGISTRY_URL }}/${{ github.event.repository.name }}:staging-${{ github.sha }} .
+          docker push ${{ secrets.REGISTRY_URL }}/${{ github.event.repository.name }}:staging-${{ github.sha }}
+
+      - name: Deploy to staging
+        run: |
+          helm upgrade --install ${{ github.event.repository.name }} ./chart \
+            --set image.tag=staging-${{ github.sha }} \
+            --namespace staging --wait --timeout 10m
+
+      - name: Run smoke tests
+        run: |
+          echo "Running smoke tests against staging environment..."
+          # Replace with actual smoke test command
+          # curl --fail https://staging.{domain}/health
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "Staging deployment failed. Send notification to team channel."
+          # Replace with Slack/Teams webhook notification
